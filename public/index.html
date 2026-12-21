@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Relatório de Rendimentos por Imóvel</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top App Bar (hidden when printing) -->
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+        </div>
+        <div>
+          <h1 id="agencyName">Relatório de Rendimentos por Imóvel</h1>
+          <p class="subtitle">Consulta por proprietário (fornecedor) • Todos os imóveis</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" id="btnDbConfig" class="status-pill" title="Configurar conexão com o banco Firebird">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">Conectando...</span>
+        </button>
+
+        <button type="button" id="btnUpdate" class="btn btn-ghost" title="Verificar atualizações no GitHub">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          Atualizar
+        </button>
+
+        <button type="button" id="btnExcel" class="btn btn-excel" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="8" y1="13" x2="16" y2="17"></line>
+            <line x1="16" y1="13" x2="8" y2="17"></line>
+          </svg>
+          Excel (.xlsx)
+        </button>
+
+        <button type="button" id="btnPdf" class="btn btn-pdf" disabled hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="12" y1="18" x2="12" y2="12"></line>
+            <polyline points="9 15 12 18 15 15"></polyline>
+          </svg>
+          Salvar PDF
+        </button>
+
+        <button type="button" id="btnPrint" class="btn btn-primary" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+            <rect x="6" y="14" width="12" height="8"></rect>
+          </svg>
+          Imprimir
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Filter Panel (hidden when printing) -->
+  <section class="filters-panel no-print">
+    <div class="filters-grid">
+      <!-- Searchable Owner Select -->
+      <div class="field field-owner">
+        <label for="ownerSearch">Proprietário / Locador (Fornecedor)</label>
+        <div class="combobox" id="ownerCombobox">
+          <input
+            type="text"
+            id="ownerSearch"
+            placeholder="Digite o nome ou CPF/CNPJ do proprietário..."
+            autocomplete="off"
+          />
+          <button type="button" id="btnClearOwner" class="clear-btn" title="Limpar seleção" hidden>&times;</button>
+          <div class="combobox-dropdown" id="ownerDropdown" hidden></div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="dataInicio">Data Inicial</label>
+        <input type="date" id="dataInicio" value="2026-01-01" />
+      </div>
+
+      <div class="field">
+        <label for="dataFim">Data Final</label>
+        <input type="date" id="dataFim" value="2026-12-31" />
+      </div>
+
+      <div class="field">
+        <label for="regime">Regime de Data</label>
+        <select id="regime">
+          <option value="caixa" selected>Caixa (Data Recebimento)</option>
+          <option value="competencia">Competência (Vencimento)</option>
+        </select>
+      </div>
+
+      <div class="field field-action">
+        <label>&nbsp;</label>
+        <button type="button" id="btnGerar" class="btn btn-primary btn-full" disabled>
+          Gerar Relatório
+        </button>
+      </div>
+    </div>
+
+    <div class="filters-secondary">
+      <div class="quick-years">
+        <span>Atalho período:</span>
+        <button type="button" class="chip" data-year="2025">2025</button>
+        <button type="button" class="chip active" data-year="2026">2026</button>
+        <button type="button" class="chip" data-year="2027">2027</button>
+      </div>
+
+      <div class="filter-toggles">
+        <label class="checkbox-label" id="wrapSomentePagos" title="Filtra apenas parcelas já recebidas/baixadas">
+          <input type="checkbox" id="somentePagos" checked />
+          Somente baixados/pagos
+        </label>
+        <label class="checkbox-label" title="Inclui lançamentos de devolução de caução nas despesas">
+          <input type="checkbox" id="incluirCaucao" />
+          Incluir devolução de caução
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content -->
+  <main class="container">
+    <!-- Empty / Initial State -->
+    <div id="emptyState" class="empty-state no-print">
+      <div class="empty-icon">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+          <polyline points="10 9 9 9 8 9"></polyline>
+        </svg>
+      </div>
+      <h2>Selecione um proprietário para gerar o relatório</h2>
+      <p>
+        Todos os imóveis vinculados ao fornecedor selecionado serão listados automaticamente com rendimentos mensais,
+        comissão, despesas deduzidas e saldo líquido.
+      </p>
+    </div>
+
+    <!-- Loading State -->
+    <div id="loadingState" class="loading-state no-print" hidden>
+      <div class="spinner"></div>
+      <p>Consultando banco de dados Firebird...</p>
+    </div>
+
+    <!-- Error State -->
+    <div id="errorState" class="error-banner no-print" hidden></div>
+
+    <!-- Owner Grand Summary (shown when report is loaded) -->
+    <section id="summarySection" class="summary-section no-print" hidden>
+      <div class="summary-header">
+        <div>
+          <span class="summary-eyebrow">RESUMO CONSOLIDADO DO PROPRIETÁRIO</span>
+          <h2 id="summaryOwnerName"></h2>
+        </div>
+        <div id="propertyNavPills" class="property-nav-pills"></div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Imóveis Vinculados</span>
+          <strong class="kpi-value" id="kpiImoveis">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Rend. Bruto Total</span>
+          <strong class="kpi-value" id="kpiBruto">R$ 0,00</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Valor Comissão Total</span>
+          <strong class="kpi-value kpi-muted" id="kpiComissao">R$ 0,00</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Despesas Totais</span>
+          <strong class="kpi-value kpi-warn" id="kpiDespesas">R$ 0,00</strong>
+        </div>
+        <div class="kpi-card kpi-highlight">
+          <span class="kpi-label">Saldo Líquido Total</span>
+          <strong class="kpi-value" id="kpiSaldo">R$ 0,00</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Report Sheets Container -->
+    <section id="reportsContainer" class="reports-container" hidden></section>
+  </main>
+
+  <!-- Expense Detail Modal -->
+  <div id="expenseModal" class="modal-backdrop no-print" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="expenseModalTitle">Detalhamento de Despesas</h3>
+        <button type="button" class="modal-close" id="btnCloseExpenseModal">&times;</button>
+      </div>
+      <div class="modal-body" id="expenseModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Database Config Modal -->
+  <div id="configModal" class="modal-backdrop no-print" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Configuração do Banco Firebird (.fdb)</h3>
+        <button type="button" class="modal-close" id="btnCloseConfigModal">&times;</button>
+      </div>
+      <form id="configForm" class="modal-body">
+        <div class="form-group">
+          <label for="cfgDatabase">Caminho do arquivo .fdb</label>
+          <input type="text" id="cfgDatabase" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="cfgHost">Host</label>
+            <input type="text" id="cfgHost" value="127.0.0.1" required />
+          </div>
+          <div class="form-group">
+            <label for="cfgPort">Porta</label>
+            <input type="number" id="cfgPort" value="3050" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="cfgUser">Usuário</label>
+            <input type="text" id="cfgUser" value="SYSDBA" required />
+          </div>
+          <div class="form-group">
+            <label for="cfgPassword">Senha (deixe vazio para manter)</label>
+            <input type="password" id="cfgPassword" placeholder="••••••••" />
+          </div>
+        </div>
+        <div id="configMsg" class="config-msg" hidden></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btnCancelConfig">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveConfig">Testar e Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Update Modal -->
+  <div id="updateModal" class="modal-backdrop no-print" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Atualizar Aplicativo</h3>
+        <button type="button" class="modal-close" id="btnCloseUpdateModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="updateStatusText" class="update-status">Verificando atualizações em junin1737/geradorrel...</p>
+        <div id="updateProgressWrap" class="progress-wrap" hidden>
+          <div class="progress-bar">
+            <div class="progress-fill" id="updateProgressFill" style="width: 0%"></div>
+          </div>
+          <span id="updateProgressLabel" class="progress-label">0%</span>
+        </div>
+        <div id="updateNotes" class="update-notes" hidden></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btnCloseUpdateFooter">Fechar</button>
+          <button type="button" class="btn btn-primary" id="btnInstallUpdate" hidden>Baixar e Instalar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

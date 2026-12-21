@@ -1,0 +1,66 @@
+{
+  "name": "gerador-relatorios-imobiliaria",
+  "version": "1.0.0",
+  "description": "Gerador de Relatório de Rendimentos por Imóvel (Firebird / Óton Imóveis)",
+  "author": "Óton Rodrigo Imóveis",
+  "main": "electron-main.js",
+  "scripts": {
+    "start": "node server.js",
+    "desktop": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "iconv-lite": "^0.6.3",
+    "node-firebird": "^1.1.8"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "br.com.otonimoveis.geradorrelatorios",
+    "productName": "Gerador de Relatórios - Imobiliária",
+    "copyright": "Óton Rodrigo Imóveis",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron-main.js",
+      "preload.js",
+      "server.js",
+      "config.json",
+      "src/**/*",
+      "public/**/*",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Instalador-Gerador-Relatorios-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Gerador de Relatórios - Imobiliária",
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046",
+      "runAfterFinish": true
+    }
+  }
+}
