@@ -416,6 +416,14 @@ async function getOwnerReport(ownerId, options = {}) {
 
     if (ccId) {
       const ownerExclusion = owner.idRefCli ? `AND cr.ID_CLIENTE <> ${Number(owner.idRefCli)}` : '';
+      const rentPlanCondition = incluirCaucao
+        ? `(cr.ID_CTAPLA IN (124, 185) OR (cr.ID_CTAPLA = 127 AND UPPER(TRIM(cr.HISTORICO)) = 'ALUGUEL') OR UPPER(COALESCE(pc.DESCRICAO, '')) CONTAINING 'CAU')`
+        : `(cr.ID_CTAPLA = 124 OR (cr.ID_CTAPLA = 127 AND UPPER(TRIM(cr.HISTORICO)) = 'ALUGUEL'))
+           AND COALESCE(cr.ID_CTAPLA, 0) <> 185
+           AND COALESCE(cr.ID_CTAPLA_ORIGEM, 0) <> 185
+           AND UPPER(COALESCE(pc.DESCRICAO, '')) NOT CONTAINING 'CAU'
+           AND UPPER(COALESCE(cr.HISTORICO, '')) NOT CONTAINING 'CAU'`;
+
       rentRows = await query(
         `
         SELECT
@@ -434,8 +442,9 @@ async function getOwnerReport(ownerId, options = {}) {
         LEFT JOIN TB_CLIENTE c ON c.ID_CLIENTE = cr.ID_CLIENTE
         LEFT JOIN TB_CLI_PF pf ON pf.ID_CLIENTE = cr.ID_CLIENTE
         LEFT JOIN TB_CLI_PJ pj ON pj.ID_CLIENTE = cr.ID_CLIENTE
+        LEFT JOIN TB_PLANO_CONTAS pc ON pc.ID_CTAPLA = cr.ID_CTAPLA
         WHERE cr.CC_CUSTO = ?
-          AND (cr.ID_CTAPLA = 124 OR (cr.ID_CTAPLA = 127 AND UPPER(TRIM(cr.HISTORICO)) = 'ALUGUEL'))
+          AND ${rentPlanCondition}
           ${ownerExclusion}
           AND COALESCE(cr.CANC, '') <> 'C'
           AND ${dateCol} >= ?
@@ -466,7 +475,12 @@ async function getOwnerReport(ownerId, options = {}) {
       }
 
       if (owner.idRefCli) {
-        const caucaoFilter = incluirCaucao ? '' : 'AND cr.ID_CTAPLA <> 185';
+        const caucaoExpenseFilter = incluirCaucao
+          ? ''
+          : `AND COALESCE(cr.ID_CTAPLA, 0) <> 185
+             AND COALESCE(cr.ID_CTAPLA_ORIGEM, 0) <> 185
+             AND UPPER(COALESCE(pc.DESCRICAO, '')) NOT CONTAINING 'CAU'
+             AND UPPER(COALESCE(cr.HISTORICO, '')) NOT CONTAINING 'CAU'`;
         expenseRows = await query(
           `
           SELECT
@@ -483,8 +497,8 @@ async function getOwnerReport(ownerId, options = {}) {
           LEFT JOIN TB_PLANO_CONTAS pc ON pc.ID_CTAPLA = cr.ID_CTAPLA
           WHERE cr.CC_CUSTO = ?
             AND cr.ID_CLIENTE = ?
-            AND cr.ID_CTAPLA <> 124
-            ${caucaoFilter}
+            AND COALESCE(cr.ID_CTAPLA, 0) <> 124
+            ${caucaoExpenseFilter}
             AND COALESCE(cr.CANC, '') <> 'C'
             AND ${dateCol} >= ?
             AND ${dateCol} <= ?
@@ -561,7 +575,20 @@ async function getAllOwnersReport(options = {}) {
       : somentePagos
       ? 'AND cr.VLR_PAGO > 0'
       : '';
-  const caucaoFilter = incluirCaucao ? '' : 'AND cr.ID_CTAPLA <> 185';
+  const caucaoExpenseFilter = incluirCaucao
+    ? ''
+    : `AND COALESCE(cr.ID_CTAPLA, 0) <> 185
+       AND COALESCE(cr.ID_CTAPLA_ORIGEM, 0) <> 185
+       AND UPPER(COALESCE(pc.DESCRICAO, '')) NOT CONTAINING 'CAU'
+       AND UPPER(COALESCE(cr.HISTORICO, '')) NOT CONTAINING 'CAU'`;
+
+  const bulkRentPlanCondition = incluirCaucao
+    ? `(cr.ID_CTAPLA IN (124, 185) OR (cr.ID_CTAPLA = 127 AND UPPER(TRIM(cr.HISTORICO)) = 'ALUGUEL') OR UPPER(COALESCE(pc.DESCRICAO, '')) CONTAINING 'CAU')`
+    : `(cr.ID_CTAPLA = 124 OR (cr.ID_CTAPLA = 127 AND UPPER(TRIM(cr.HISTORICO)) = 'ALUGUEL'))
+       AND COALESCE(cr.ID_CTAPLA, 0) <> 185
+       AND COALESCE(cr.ID_CTAPLA_ORIGEM, 0) <> 185
+       AND UPPER(COALESCE(pc.DESCRICAO, '')) NOT CONTAINING 'CAU'
+       AND UPPER(COALESCE(cr.HISTORICO, '')) NOT CONTAINING 'CAU'`;
 
   const [agency, coOwnersMap, ownerPropRows, allRentRows, allRepasseRows, allExpenseRows] =
     await Promise.all([
@@ -612,7 +639,8 @@ async function getAllOwnersReport(options = {}) {
         LEFT JOIN TB_CLIENTE c ON c.ID_CLIENTE = cr.ID_CLIENTE
         LEFT JOIN TB_CLI_PF pf ON pf.ID_CLIENTE = cr.ID_CLIENTE
         LEFT JOIN TB_CLI_PJ pj ON pj.ID_CLIENTE = cr.ID_CLIENTE
-        WHERE (cr.ID_CTAPLA = 124 OR (cr.ID_CTAPLA = 127 AND UPPER(TRIM(cr.HISTORICO)) = 'ALUGUEL'))
+        LEFT JOIN TB_PLANO_CONTAS pc ON pc.ID_CTAPLA = cr.ID_CTAPLA
+        WHERE ${bulkRentPlanCondition}
           AND COALESCE(cr.CANC, '') <> 'C'
           AND ${dateCol} >= ?
           AND ${dateCol} <= ?
@@ -652,8 +680,8 @@ async function getAllOwnersReport(options = {}) {
         FROM TB_CONTA_RECEBER cr
         JOIN TB_CENTRO_CUSTO cc ON cc.ID = cr.CC_CUSTO AND cc.ID_IMOV IS NOT NULL
         LEFT JOIN TB_PLANO_CONTAS pc ON pc.ID_CTAPLA = cr.ID_CTAPLA
-        WHERE cr.ID_CTAPLA <> 124
-          ${caucaoFilter}
+        WHERE COALESCE(cr.ID_CTAPLA, 0) <> 124
+          ${caucaoExpenseFilter}
           AND COALESCE(cr.CANC, '') <> 'C'
           AND ${dateCol} >= ?
           AND ${dateCol} <= ?

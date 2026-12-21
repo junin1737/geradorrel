@@ -66,14 +66,40 @@ function loadConfig() {
   return JSON.parse(raw);
 }
 
+function parseConnectionString(rawHost, rawPort, rawDatabase) {
+  let host = rawHost || '127.0.0.1';
+  let port = Number(rawPort) || 3050;
+  let database = String(rawDatabase || '').trim();
+
+  // Auto-parse classic Firebird string like "servidor:C:\Banco\Banco.FDB" or "servidor/3050:C:\Banco\Banco.FDB"
+  const match = database.match(/^([^:\\/]+)(?:\/(\d+))?:([A-Za-z]:\\.+|\/.+)$/);
+  if (match) {
+    host = match[1];
+    if (match[2]) port = Number(match[2]);
+    database = match[3];
+  }
+
+  return { host, port, database };
+}
+
+function isLocalHost(host) {
+  const h = String(host || '').trim().toLowerCase();
+  return !h || h === '127.0.0.1' || h === 'localhost' || h === '::1';
+}
+
 function saveConfig(newConfig) {
   ensureConfigFile();
   const current = loadConfig();
+  const parsed = parseConnectionString(
+    newConfig.host || current.host || '127.0.0.1',
+    newConfig.port || current.port || 3050,
+    newConfig.database || current.database
+  );
   const merged = {
     ...current,
-    host: newConfig.host || current.host || '127.0.0.1',
-    port: Number(newConfig.port) || current.port || 3050,
-    database: newConfig.database || current.database,
+    host: parsed.host,
+    port: parsed.port,
+    database: parsed.database,
     user: newConfig.user || current.user || 'SYSDBA',
     password: newConfig.password !== undefined ? newConfig.password : current.password,
   };
@@ -103,10 +129,11 @@ function decodeRow(row) {
 
 function getOptions(overrideConfig) {
   const cfg = overrideConfig ? { ...loadConfig(), ...overrideConfig } : loadConfig();
+  const parsed = parseConnectionString(cfg.host, cfg.port, cfg.database);
   return {
-    host: cfg.host || '127.0.0.1',
-    port: Number(cfg.port) || 3050,
-    database: resolveFirebirdPath(cfg.database),
+    host: parsed.host,
+    port: parsed.port,
+    database: isLocalHost(parsed.host) ? resolveFirebirdPath(parsed.database) : parsed.database,
     user: cfg.user || 'SYSDBA',
     password: cfg.password || 'masterkey',
     lowercase_keys: false,
