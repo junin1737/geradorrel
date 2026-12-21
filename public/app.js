@@ -5,6 +5,7 @@
     selectedOwner: null,
     activeIndex: -1,
     currentReport: null,
+    mode: 'single', // 'single' | 'all'
   };
 
   // DOM Elements
@@ -18,6 +19,7 @@
     btnPdf: document.getElementById('btnPdf'),
     btnPrint: document.getElementById('btnPrint'),
     btnGerar: document.getElementById('btnGerar'),
+    btnGerarTodos: document.getElementById('btnGerarTodos'),
 
     ownerSearch: document.getElementById('ownerSearch'),
     btnClearOwner: document.getElementById('btnClearOwner'),
@@ -28,6 +30,7 @@
     somentePagos: document.getElementById('somentePagos'),
     wrapSomentePagos: document.getElementById('wrapSomentePagos'),
     incluirCaucao: document.getElementById('incluirCaucao'),
+    somenteComMovimento: document.getElementById('somenteComMovimento'),
 
     emptyState: document.getElementById('emptyState'),
     loadingState: document.getElementById('loadingState'),
@@ -185,12 +188,14 @@
       regime: el.regime.value,
       somentePagos: el.regime.value === 'caixa' ? 'true' : String(el.somentePagos.checked),
       incluirCaucao: String(el.incluirCaucao.checked),
+      somenteComMovimento: String(el.somenteComMovimento.checked),
     });
     return params.toString();
   }
 
   async function generateReport() {
     if (!state.selectedOwner) return;
+    state.mode = 'single';
     showError(null);
     el.emptyState.hidden = true;
     el.summarySection.hidden = true;
@@ -215,20 +220,58 @@
     }
   }
 
+  async function generateAllReports() {
+    state.mode = 'all';
+    state.selectedOwner = null;
+    el.ownerSearch.value = '';
+    el.btnClearOwner.hidden = true;
+    el.btnGerar.disabled = true;
+    el.ownerDropdown.hidden = true;
+
+    showError(null);
+    el.emptyState.hidden = true;
+    el.summarySection.hidden = true;
+    el.reportsContainer.hidden = true;
+    el.loadingState.hidden = false;
+    el.btnExcel.disabled = true;
+    el.btnPdf.disabled = true;
+    el.btnPrint.disabled = true;
+
+    try {
+      const qs = buildQueryString();
+      const res = await fetch(`/api/report-all?${qs}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao gerar relatório geral');
+
+      state.currentReport = data;
+      renderReport(data);
+    } catch (err) {
+      showError(`Erro ao gerar todos os imóveis: ${err.message}`);
+    } finally {
+      el.loadingState.hidden = true;
+    }
+  }
+
   function renderReport(report) {
-    el.summaryOwnerName.textContent = `${report.owner.nome} (${report.owner.cpfCnpj || 'CPF/CNPJ não informado'})`;
-    el.kpiImoveis.textContent = String(report.totaisGerais.qtdImoveis);
+    const isAll = report.mode === 'all';
+    el.summaryOwnerName.textContent = isAll
+      ? `TODOS OS IMÓVEIS — ${report.totaisGerais.qtdProprietarios} proprietários (ordenado por proprietário)`
+      : `${report.owner.nome} (${report.owner.cpfCnpj || 'CPF/CNPJ não informado'})`;
+
+    el.kpiImoveis.textContent = isAll
+      ? `${report.totaisGerais.qtdImoveis} (${report.totaisGerais.qtdProprietarios} donos)`
+      : String(report.totaisGerais.qtdImoveis);
     el.kpiBruto.textContent = formatBRL(report.totaisGerais.rendBruto);
     el.kpiComissao.textContent = formatBRL(report.totaisGerais.valorComissao);
     el.kpiDespesas.textContent = formatBRL(report.totaisGerais.despesas);
     el.kpiSaldo.textContent = formatBRL(report.totaisGerais.saldo);
 
-    // Quick jump pills when multiple properties
-    if (report.imoveis.length > 1) {
+    // Quick jump pills only for single owner with 2+ properties
+    if (!isAll && report.imoveis.length > 1) {
       el.propertyNavPills.innerHTML = report.imoveis
         .map(
           (im, idx) =>
-            `<a class="nav-pill" href="#imovel-${im.id}">${idx + 1}. ${escapeHtml(
+            `<a class="nav-pill" href="#imovel-${im.ownerId}-${im.id}">${idx + 1}. ${escapeHtml(
               im.descricao.length > 28 ? im.descricao.slice(0, 28) + '…' : im.descricao
             )}</a>`
         )
@@ -239,13 +282,58 @@
 
     el.summarySection.hidden = false;
 
+    // Count properties per owner for visual group divider in "all" mode
+    const ownerPropCount = new Map();
+    if (isAll) {
+      report.imoveis.forEach((im) => {
+        ownerPropCount.set(im.ownerId, (ownerPropCount.get(im.ownerId) || 0) + 1);
+      });
+    }
+
+    let lastOwnerId = null;
+
     // Render one faithful report sheet per property
     el.reportsContainer.innerHTML = report.imoveis
       .map((im, propIdx) => {
-        const partBadge =
-          im.percentual < 100
-            ? `<span class="part-badge">Part. ${im.percentual}%</span>`
-            : '';
+        const ownerNome = im.ownerNome || report.owner?.nome || '';
+        const ownerCpf = im.ownerCpfCnpj || report.owner?.cpfCnpj || '';
+
+        let dividerHtml = '';
+        if (isAll && im.ownerId !== lastOwnerId) {
+          lastOwnerId = im.ownerId;
+          const cnt = ownerPropCount.get(im.ownerId) || 1;
+          dividerHtml = `
+            <div class="owner-group-divider no-print">
+              <span>${escapeHtml(ownerNome)}${ownerCpf ? ` — ${escapeHtml(ownerCpf)}` : ''}</span>
+              <span>${cnt === 1 ? '1 imóvel' : `${cnt} imóveis`}</span>
+            </div>
+          `;
+        }
+
+        const partBadge = im.temCopropriedade
+          ? `<span class="part-badge">Participação: ${escapeHtml(im.percentualLabel)}</span>`
+          : '';
+
+        let coOwnerHtml = '';
+        if (im.temCopropriedade) {
+          const othersList = (im.coproprietarios || [])
+            .map(
+              (c) =>
+                `${escapeHtml(c.nome)}${c.cpfCnpj ? ` (${escapeHtml(c.cpfCnpj)})` : ''} — <strong>${escapeHtml(
+                  c.percentualLabel
+                )}</strong>`
+            )
+            .join(' &nbsp;•&nbsp; ');
+          coOwnerHtml = `
+            <div class="coowner-block">
+              <div class="coowner-label">Copropriedade / Percentual de Participação no Imóvel</div>
+              <div class="coowner-box">
+                <span>Participação deste locador: <strong>${escapeHtml(im.percentualLabel)}</strong></span>
+                ${othersList ? `<span>| &nbsp;Demais proprietários: ${othersList}</span>` : ''}
+              </div>
+            </div>
+          `;
+        }
 
         const bodyHtml =
           im.linhas.length === 0
@@ -274,7 +362,8 @@
                 .join('');
 
         return `
-          <article class="report-sheet" id="imovel-${im.id}">
+          ${dividerHtml}
+          <article class="report-sheet" id="imovel-${im.ownerId}-${im.id}">
             <div class="report-title-bar">RELATÓRIO RENDIMENTOS POR IMÓVEL</div>
 
             <div class="report-meta-row1">
@@ -283,7 +372,7 @@
                   <span>CPF/CNPJ do Locador</span>
                   <span>(Beneficiário Rendimento)</span>
                 </div>
-                <div class="meta-box">${escapeHtml(report.owner.cpfCnpj)}</div>
+                <div class="meta-box">${escapeHtml(ownerCpf)}</div>
               </div>
 
               <div class="meta-block">
@@ -291,12 +380,12 @@
                   <span>Nome do Locador</span>
                   <span>Nome Empresarial do Locador</span>
                 </div>
-                <div class="meta-box">${escapeHtml(report.owner.nome)}</div>
+                <div class="meta-box">${escapeHtml(ownerNome)}</div>
               </div>
 
               <div class="meta-block">
                 <div class="meta-label">
-                  <span>Tipo do Imóvel</span>
+                  <span>${im.temCopropriedade ? 'Tipo do Imóvel / Participação' : 'Tipo do Imóvel'}</span>
                 </div>
                 <div class="meta-box">
                   <span>${escapeHtml(im.tipoImovel)}</span>
@@ -331,6 +420,8 @@
                 <div class="meta-box">${escapeHtml(im.cep)}</div>
               </div>
             </div>
+
+            ${coOwnerHtml}
 
             <div class="report-table-wrap">
               <table class="report-table">
@@ -488,11 +579,13 @@
   });
 
   el.btnGerar.addEventListener('click', generateReport);
+  el.btnGerarTodos.addEventListener('click', generateAllReports);
 
-  [el.dataInicio, el.dataFim, el.regime, el.somentePagos, el.incluirCaucao].forEach((input) => {
+  [el.dataInicio, el.dataFim, el.regime, el.somentePagos, el.incluirCaucao, el.somenteComMovimento].forEach((input) => {
     input.addEventListener('change', () => {
       syncRegimeUI();
-      if (state.selectedOwner) generateReport();
+      if (state.mode === 'all' && state.currentReport) generateAllReports();
+      else if (state.selectedOwner) generateReport();
     });
   });
 
@@ -503,13 +596,18 @@
       btn.classList.add('active');
       el.dataInicio.value = `${year}-01-01`;
       el.dataFim.value = `${year}-12-31`;
-      if (state.selectedOwner) generateReport();
+      if (state.mode === 'all' && state.currentReport) generateAllReports();
+      else if (state.selectedOwner) generateReport();
     });
   });
 
   el.btnExcel.addEventListener('click', () => {
-    if (!state.selectedOwner) return;
     const qs = buildQueryString();
+    if (state.mode === 'all' && state.currentReport) {
+      window.location.href = `/api/report-all/excel?${qs}`;
+      return;
+    }
+    if (!state.selectedOwner) return;
     window.location.href = `/api/report/${state.selectedOwner.id}/excel?${qs}`;
   });
 
@@ -526,13 +624,18 @@
 
   el.btnPdf.addEventListener('click', async () => {
     if (!electronAPI?.savePdf || !state.currentReport) return;
-    const safeOwner = state.currentReport.owner.nome
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9]+/g, '_')
-      .replace(/^_|_$/g, '');
     const yearTag = (el.dataInicio.value || '2026').slice(0, 4);
-    const filename = `Relatorio_Rendimentos_${safeOwner}_${yearTag}.pdf`;
+    let filename;
+    if (state.mode === 'all') {
+      filename = `Relatorio_Rendimentos_TODOS_IMOVEIS_${yearTag}.pdf`;
+    } else {
+      const safeOwner = state.currentReport.owner.nome
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_|_$/g, '');
+      filename = `Relatorio_Rendimentos_${safeOwner}_${yearTag}.pdf`;
+    }
     el.btnPdf.disabled = true;
     try {
       await electronAPI.savePdf(filename);

@@ -245,9 +245,30 @@ body {
 
 .filters-grid {
   display: grid;
-  grid-template-columns: 2.3fr 1fr 1fr 1.3fr 0.9fr;
-  gap: 14px;
+  grid-template-columns: 2fr 0.95fr 0.95fr 1.2fr 1.55fr;
+  gap: 12px;
   align-items: end;
+}
+
+.action-btn-group {
+  display: flex;
+  gap: 8px;
+}
+
+.action-btn-group .btn {
+  height: 40px;
+  flex: 1;
+  white-space: nowrap;
+  padding: 0 12px;
+}
+
+.btn-all {
+  background: var(--navy-dark);
+  color: #fff;
+}
+
+.btn-all:hover:not(:disabled) {
+  background: #142646;
 }
 
 .field label {
@@ -761,6 +782,51 @@ body {
 
 .report-meta-row2 .meta-block:last-child .meta-box {
   border-right: 1px solid #7f7f7f;
+}
+
+/* Co-ownership Header Banner */
+.coowner-block {
+  margin-top: -10px;
+  margin-bottom: 18px;
+}
+
+.coowner-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #92400e;
+  margin-bottom: 4px;
+}
+
+.coowner-box {
+  background: #fffbeb;
+  border: 1px solid #d97706;
+  color: #78350f;
+  padding: 7px 10px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+}
+
+.owner-group-divider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #e2e8f0;
+  color: var(--navy-dark);
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+.owner-group-divider span:last-child {
+  font-weight: 500;
+  color: #475569;
+  font-size: 0.8rem;
 }
 
 /* Report Table */

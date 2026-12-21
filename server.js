@@ -1,7 +1,7 @@
 const express = require('express');
 const path = require('path');
 const { loadConfig, saveConfig, testConnection } = require('./src/db');
-const { listOwners, getOwnerReport, getAgencyInfo } = require('./src/reportService');
+const { listOwners, getOwnerReport, getAllOwnersReport, getAgencyInfo } = require('./src/reportService');
 const { generateReportWorkbook } = require('./src/excelExport');
 
 const app = express();
@@ -57,6 +57,52 @@ app.get('/api/owners', async (req, res) => {
   try {
     const owners = await listOwners();
     res.json({ owners });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/report-all', async (req, res) => {
+  try {
+    const { dataInicio, dataFim, regime, somentePagos, incluirCaucao, somenteComMovimento } = req.query;
+    const report = await getAllOwnersReport({
+      dataInicio,
+      dataFim,
+      regime,
+      somentePagos: somentePagos !== 'false',
+      incluirCaucao: incluirCaucao === 'true',
+      somenteComMovimento: somenteComMovimento === 'true',
+    });
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/report-all/excel', async (req, res) => {
+  try {
+    const { dataInicio, dataFim, regime, somentePagos, incluirCaucao, somenteComMovimento } = req.query;
+    const report = await getAllOwnersReport({
+      dataInicio,
+      dataFim,
+      regime,
+      somentePagos: somentePagos !== 'false',
+      incluirCaucao: incluirCaucao === 'true',
+      somenteComMovimento: somenteComMovimento === 'true',
+    });
+
+    const wb = await generateReportWorkbook(report);
+    const yearTag = (dataInicio || '2026').slice(0, 4);
+    const filename = `Relatorio_Rendimentos_TODOS_IMOVEIS_${yearTag}.xlsx`;
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+
+    await wb.xlsx.write(res);
+    res.end();
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -108,9 +108,14 @@
 
       <div class="field field-action">
         <label>&nbsp;</label>
-        <button type="button" id="btnGerar" class="btn btn-primary btn-full" disabled>
-          Gerar Relatório
-        </button>
+        <div class="action-btn-group">
+          <button type="button" id="btnGerar" class="btn btn-primary" disabled>
+            Gerar
+          </button>
+          <button type="button" id="btnGerarTodos" class="btn btn-all" title="Gerar relatório de todos os imóveis de uma vez, ordenados por proprietário">
+            Todos os Imóveis
+          </button>
+        </div>
       </div>
     </div>
 
@@ -130,6 +135,10 @@
         <label class="checkbox-label" title="Inclui lançamentos de devolução de caução nas despesas">
           <input type="checkbox" id="incluirCaucao" />
           Incluir devolução de caução
+        </label>
+        <label class="checkbox-label" title="No modo Todos os Imóveis, oculta imóveis sem nenhum lançamento no período">
+          <input type="checkbox" id="somenteComMovimento" />
+          Somente com movimento
         </label>
       </div>
     </div>
